@@ -1,0 +1,430 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ─────────────────────────────────────────────
+// USER + PROFILE
+// ─────────────────────────────────────────────
+
+model User {
+  id            BigInt    @id @default(autoincrement())
+  name          String
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  phone         String?
+  dateOfBirth   DateTime? @map("date_of_birth") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  lastLoginAt   DateTime? @map("last_login_at")
+
+  profile          FinancialProfile?
+  goals            Goal[]
+  financialPlans   FinancialPlan[]
+  recommendations  Recommendation[]
+  notifications    Notification[]
+
+  @@map("users")
+}
+
+model FinancialProfile {
+  id                 BigInt    @id @default(autoincrement())
+  userId             BigInt    @unique @map("user_id")
+  monthlyIncome      Decimal   @map("monthly_income") @db.Decimal(14, 2)
+  annualIncome       Decimal   @map("annual_income") @db.Decimal(14, 2)
+  monthlyExpenses    Decimal   @map("monthly_expenses") @db.Decimal(14, 2)
+  emergencyFund      Decimal   @default(0) @map("emergency_fund") @db.Decimal(14, 2)
+  creditScore        Int?      @map("credit_score")
+  profileCompleted   Boolean   @default(false) @map("profile_completed")
+  lastReviewedAt     DateTime? @map("last_reviewed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assets            Asset[]
+  liabilities       Liability[]
+  insurancePolicies UserInsurancePolicy[]
+  riskProfile       RiskProfile?
+  history           FinancialProfileHistory[]
+  financialPlans    FinancialPlan[]
+
+  @@map("financial_profiles")
+}
+
+model Asset {
+  id             BigInt    @id @default(autoincrement())
+  profileId      BigInt    @map("profile_id")
+  assetType      AssetType @map("asset_type")
+  name           String
+  currentValue   Decimal   @map("current_value") @db.Decimal(14, 2)
+  purchaseValue  Decimal?  @map("purchase_value") @db.Decimal(14, 2)
+  institution    String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  profile FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("assets")
+}
+
+enum AssetType {
+  SAVINGS
+  FD
+  MUTUAL_FUND
+  STOCK
+  GOLD
+  PROPERTY
+  PPF
+  NPS
+  OTHER
+}
+
+model Liability {
+  id                BigInt          @id @default(autoincrement())
+  profileId         BigInt          @map("profile_id")
+  liabilityType     LiabilityType   @map("liability_type")
+  name              String
+  principalAmount   Decimal         @map("principal_amount") @db.Decimal(14, 2)
+  outstandingAmount Decimal         @map("outstanding_amount") @db.Decimal(14, 2)
+  interestRate      Decimal         @map("interest_rate") @db.Decimal(5, 2)
+  monthlyEmi        Decimal         @map("monthly_emi") @db.Decimal(14, 2)
+  remainingMonths   Int             @map("remaining_months")
+  institution       String?
+  startDate         DateTime        @map("start_date") @db.Date
+  endDate           DateTime?       @map("end_date") @db.Date
+  status            LiabilityStatus @default(ACTIVE)
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  profile FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("liabilities")
+}
+
+enum LiabilityType {
+  EDUCATION_LOAN
+  HOME_LOAN
+  PERSONAL_LOAN
+  VEHICLE_LOAN
+  CREDIT_CARD
+  OTHER
+}
+
+enum LiabilityStatus {
+  ACTIVE
+  CLOSED
+  DEFAULTED
+}
+
+model UserInsurancePolicy {
+  id               BigInt        @id @default(autoincrement())
+  profileId        BigInt        @map("profile_id")
+  policyType       InsuranceType @map("policy_type")
+  provider         String
+  policyName       String        @map("policy_name")
+  coverageAmount   Decimal       @map("coverage_amount") @db.Decimal(14, 2)
+  premiumAmount    Decimal       @map("premium_amount") @db.Decimal(12, 2)
+  premiumFrequency String        @map("premium_frequency") // MONTHLY, ANNUAL
+  startDate        DateTime      @map("start_date") @db.Date
+  renewalDate      DateTime?     @map("renewal_date") @db.Date
+  status           PolicyStatus  @default(ACTIVE)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  profile FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("user_insurance_policies")
+}
+
+enum InsuranceType {
+  HEALTH
+  LIFE
+  VEHICLE
+  OTHER
+}
+
+enum PolicyStatus {
+  ACTIVE
+  LAPSED
+  CLOSED
+}
+
+model RiskProfile {
+  id                BigInt       @id @default(autoincrement())
+  profileId         BigInt       @unique @map("profile_id")
+  score             Int
+  category          RiskCategory
+  assessmentVersion String       @map("assessment_version")
+  assessedAt        DateTime     @map("assessed_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  profile FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("risk_profiles")
+}
+
+enum RiskCategory {
+  CONSERVATIVE
+  MODERATE
+  AGGRESSIVE
+}
+
+model FinancialProfileHistory {
+  id               BigInt   @id @default(autoincrement())
+  profileId        BigInt   @map("profile_id")
+  monthlyIncome    Decimal  @map("monthly_income") @db.Decimal(14, 2)
+  monthlyExpenses  Decimal  @map("monthly_expenses") @db.Decimal(14, 2)
+  totalAssets      Decimal  @map("total_assets") @db.Decimal(14, 2)
+  totalLiabilities Decimal  @map("total_liabilities") @db.Decimal(14, 2)
+  changedAt        DateTime @default(now()) @map("changed_at")
+  changeReason     String?  @map("change_reason")
+
+  profile FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("financial_profile_history")
+}
+
+// ─────────────────────────────────────────────
+// GOALS
+// ─────────────────────────────────────────────
+
+model Goal {
+  id            BigInt     @id @default(autoincrement())
+  userId        BigInt     @map("user_id")
+  goalType      GoalType   @map("goal_type")
+  name          String
+  targetAmount  Decimal    @map("target_amount") @db.Decimal(14, 2)
+  currentAmount Decimal    @default(0) @map("current_amount") @db.Decimal(14, 2)
+  targetDate    DateTime   @map("target_date") @db.Date
+  priority      Priority   @default(MEDIUM)
+  status        GoalStatus @default(ACTIVE)
+  goalDetails   Json?      @map("goal_details")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scenarios       GoalScenario[]
+  contributions   GoalContribution[]
+  recommendations Recommendation[]
+  notifications   Notification[]
+
+  @@map("goals")
+}
+
+enum GoalType {
+  VEHICLE
+  EDUCATION
+  HOUSE
+  TRAVEL
+  MARRIAGE
+  RETIREMENT
+  EMERGENCY_FUND
+  INVESTMENT
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum GoalStatus {
+  ACTIVE
+  ACHIEVED
+  ABANDONED
+  PAUSED
+}
+
+model GoalContribution {
+  id            BigInt   @id @default(autoincrement())
+  goalId        BigInt   @map("goal_id")
+  amount        Decimal  @db.Decimal(14, 2)
+  contributedAt DateTime @default(now()) @map("contributed_at")
+  source        String?
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@map("goal_contributions")
+}
+
+model GoalScenario {
+  id                   BigInt               @id @default(autoincrement())
+  goalId               BigInt               @map("goal_id")
+  scenarioName         String               @map("scenario_name")
+  monthsToGoal         Int                  @map("months_to_goal")
+  initialAmount        Decimal              @map("initial_amount") @db.Decimal(14, 2)
+  monthlyContribution  Decimal              @map("monthly_contribution") @db.Decimal(14, 2)
+  investmentAmount     Decimal              @map("investment_amount") @db.Decimal(14, 2)
+  expectedReturnRate   Decimal              @map("expected_return_rate") @db.Decimal(5, 2)
+  returnAssumptionType ReturnAssumptionType @map("return_assumption_type")
+  loanAmount           Decimal              @map("loan_amount") @db.Decimal(14, 2)
+  loanInterestRate     Decimal              @map("loan_interest_rate") @db.Decimal(5, 2)
+  loanTenureMonths     Int                  @map("loan_tenure_months")
+  emi                  Decimal              @db.Decimal(14, 2)
+  totalInterest        Decimal              @map("total_interest") @db.Decimal(14, 2)
+  projectedValue       Decimal              @map("projected_value") @db.Decimal(14, 2)
+  totalCost            Decimal              @map("total_cost") @db.Decimal(14, 2)
+  isStale              Boolean              @default(false) @map("is_stale")
+  calculatedAt         DateTime             @default(now()) @map("calculated_at")
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@map("goal_scenarios")
+}
+
+enum ReturnAssumptionType {
+  GUARANTEED
+  MARKET_LINKED
+}
+
+// ─────────────────────────────────────────────
+// PLANS, RECOMMENDATIONS, NOTIFICATIONS
+// ─────────────────────────────────────────────
+
+model FinancialPlan {
+  id                       BigInt   @id @default(autoincrement())
+  userId                   BigInt   @map("user_id")
+  profileId                BigInt   @map("profile_id")
+  planType                 String   @map("plan_type")
+  riskCategory             String   @map("risk_category")
+  recommendedSavings       Decimal  @map("recommended_savings") @db.Decimal(14, 2)
+  recommendedInvestment    Decimal  @map("recommended_investment") @db.Decimal(14, 2)
+  recommendedEmergencyFund Decimal  @map("recommended_emergency_fund") @db.Decimal(14, 2)
+  financialHealthScore     Decimal  @map("financial_health_score") @db.Decimal(5, 2)
+  isStale                  Boolean  @default(false) @map("is_stale")
+  generatedAt              DateTime @default(now()) @map("generated_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile         FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  recommendations Recommendation[]
+
+  @@map("financial_plans")
+}
+
+model Recommendation {
+  id                 BigInt               @id @default(autoincrement())
+  userId             BigInt               @map("user_id")
+  goalId             BigInt?              @map("goal_id")
+  planId             BigInt?              @map("plan_id")
+  recommendationType String               @map("recommendation_type")
+  title              String
+  description        String               @db.Text
+  priority           Priority             @default(MEDIUM)
+  createdAt          DateTime             @default(now()) @map("created_at")
+  expiresAt          DateTime?            @map("expires_at")
+  status             RecommendationStatus @default(ACTIVE)
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal?          @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  plan FinancialPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@map("recommendations")
+}
+
+enum RecommendationStatus {
+  ACTIVE
+  DISMISSED
+  ACTED_ON
+  EXPIRED
+}
+
+model Notification {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @map("user_id")
+  goalId    BigInt?  @map("goal_id")
+  type      String
+  title     String
+  message   String   @db.Text
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal? @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
+  @@map("notifications")
+}
+
+// ─────────────────────────────────────────────
+// FINANCIAL PRODUCTS
+// ─────────────────────────────────────────────
+
+model FinancialProduct {
+  id            BigInt      @id @default(autoincrement())
+  providerName  String      @map("provider_name")
+  productName   String      @map("product_name")
+  productType   ProductType @map("product_type")
+  description   String?     @db.Text
+  sourceUrl     String      @map("source_url")
+  lastUpdatedAt DateTime    @map("last_updated_at")
+  active        Boolean     @default(true)
+
+  loanDetails      LoanProduct?
+  insuranceDetails InsuranceProduct?
+
+  @@map("financial_products")
+}
+
+enum ProductType {
+  EDUCATION_LOAN
+  HOME_LOAN
+  PERSONAL_LOAN
+  VEHICLE_LOAN
+  HEALTH_INSURANCE
+  LIFE_INSURANCE
+  INVESTMENT
+}
+
+model LoanProduct {
+  productId          BigInt  @id @map("product_id")
+  interestRateMin    Decimal @map("interest_rate_min") @db.Decimal(5, 2)
+  interestRateMax    Decimal @map("interest_rate_max") @db.Decimal(5, 2)
+  maxTenureMonths    Int     @map("max_tenure_months")
+  processingFee      Decimal @map("processing_fee") @db.Decimal(10, 2)
+  minimumAmount      Decimal @map("minimum_amount") @db.Decimal(14, 2)
+  maximumAmount      Decimal @map("maximum_amount") @db.Decimal(14, 2)
+  collateralRequired Boolean @map("collateral_required")
+  eligibility        String  @db.Text
+  pros               String  @db.Text
+  cons               String  @db.Text
+
+  product FinancialProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("loan_products")
+}
+
+model InsuranceProduct {
+  productId          BigInt  @id @map("product_id")
+  coverageAmount     Decimal @map("coverage_amount") @db.Decimal(14, 2)
+  premiumFrequency   String  @map("premium_frequency")
+  waitingPeriod      String  @map("waiting_period")
+  networkHospitals   Int?    @map("network_hospitals")
+  roomRentLimit      String? @map("room_rent_limit")
+  restorationBenefit Boolean @map("restoration_benefit")
+  pros               String  @db.Text
+  cons               String  @db.Text
+
+  product FinancialProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("insurance_products")
+}
+
+model MarketData {
+  id          BigInt   @id @default(autoincrement())
+  symbol      String
+  companyName String   @map("company_name")
+  date        DateTime @db.Date
+  openPrice   Decimal  @map("open_price") @db.Decimal(12, 2)
+  highPrice   Decimal  @map("high_price") @db.Decimal(12, 2)
+  lowPrice    Decimal  @map("low_price") @db.Decimal(12, 2)
+  closePrice  Decimal  @map("close_price") @db.Decimal(12, 2)
+  volume      BigInt
+  source      String
+
+  @@unique([symbol, date])
+  @@map("market_data")
+}
